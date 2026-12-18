@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>匯率轉換工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 500px;
+            width: 100%;
+            padding: 24px;
+        }
+
+        h1 {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        .section {
+            margin-bottom: 24px;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            resize: vertical;
+            min-height: 100px;
+            line-height: 1.6;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .help-text {
+            font-size: 12px;
+            color: #999;
+            margin-top: 8px;
+            line-height: 1.5;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        select, input {
+            flex: 1;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        select:focus, input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        input[type="number"] {
+            flex: 1.5;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .result {
+            background: #f8f9ff;
+            border-left: 4px solid #667eea;
+            padding: 16px;
+            border-radius: 6px;
+            display: none;
+        }
+
+        .result.show {
+            display: block;
+        }
+
+        .result-label {
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 4px;
+        }
+
+        .result-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #333;
+            font-family: 'Courier New', monospace;
+        }
+
+        .error {
+            color: #e74c3c;
+            font-size: 13px;
+            margin-top: 8px;
+            padding: 10px 12px;
+            background: #ffe8e8;
+            border-radius: 6px;
+            display: none;
+        }
+
+        .error.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💱 匯率轉換</h1>
+
+        <!-- 匯率輸入 -->
+        <div class="section">
+            <div class="section-title">1. 輸入匯率表</div>
+            <textarea id="ratesInput" placeholder="格式：基準幣,目標幣,匯率&#10;例如：&#10;USD,TWD,32.50&#10;USD,JPY,110.25&#10;EUR,USD,1.18"></textarea>
+            <div class="help-text">每行一筆，逗號分隔，不需空格</div>
+        </div>
+
+        <!-- 轉換操作 -->
+        <div class="section">
+            <div class="section-title">2. 執行轉換</div>
+            <div class="input-group">
+                <select id="fromCurrency">
+                    <option value="">從...</option>
+                </select>
+                <input type="number" id="amount" placeholder="金額" min="0" step="0.01">
+            </div>
+            <div class="input-group">
+                <select id="toCurrency">
+                    <option value="">轉為...</option>
+                </select>
+            </div>
+            <button onclick="convertCurrency()">轉換</button>
+            <div class="error" id="errorMsg"></div>
+        </div>
+
+        <!-- 結果 -->
+        <div class="result" id="result">
+            <div class="result-label" id="resultLabel"></div>
+            <div class="result-value" id="resultValue"></div>
+        </div>
+    </div>
+
+    <script>
+        let rates = {};
+
+        function parseRates() {
+            const input = document.getElementById('ratesInput').value.trim();
+            rates = {};
+            const fromSet = new Set();
+            const toSet = new Set();
+
+            if (!input) return { fromSet, toSet };
+
+            const lines = input.split('\n').filter(line => line.trim());
+            for (const line of lines) {
+                const parts = line.split(',').map(p => p.trim());
+                if (parts.length === 3) {
+                    const [from, to, rate] = parts;
+                    const rateNum = parseFloat(rate);
+                    if (from && to && !isNaN(rateNum)) {
+                        rates[`${from}-${to}`] = rateNum;
+                        fromSet.add(from);
+                        toSet.add(to);
+                    }
+                }
+            }
+
+            return { fromSet, toSet };
+        }
+
+        function updateSelects() {
+            const { fromSet, toSet } = parseRates();
+            const fromSelect = document.getElementById('fromCurrency');
+            const toSelect = document.getElementById('toCurrency');
+
+            const fromValue = fromSelect.value;
+            const toValue = toSelect.value;
+
+            fromSelect.innerHTML = '<option value="">從...</option>';
+            toSelect.innerHTML = '<option value="">轉為...</option>';
+
+            [...fromSet].sort().forEach(curr => {
+                const option = document.createElement('option');
+                option.value = curr;
+                option.textContent = curr;
+                fromSelect.appendChild(option);
+            });
+
+            [...toSet].sort().forEach(curr => {
+                const option = document.createElement('option');
+                option.value = curr;
+                option.textContent = curr;
+                toSelect.appendChild(option);
+            });
+
+            fromSelect.value = fromValue;
+            toSelect.value = toValue;
+        }
+
+        function convertCurrency() {
+            const errorMsg = document.getElementById('errorMsg');
+            const result = document.getElementById('result');
+
+            errorMsg.classList.remove('show');
+            result.classList.remove('show');
+
+            const from = document.getElementById('fromCurrency').value;
+            const to = document.getElementById('toCurrency').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+
+            if (!from || !to || isNaN(amount) || amount < 0) {
+                errorMsg.textContent = '請選擇幣別並輸入有效金額';
+                errorMsg.classList.add('show');
+                return;
+            }
+
+            const rateKey = `${from}-${to}`;
+            if (!rates[rateKey]) {
+                errorMsg.textContent = `找不到 ${from} 轉 ${to} 的匯率`;
+                errorMsg.classList.add('show');
+                return;
+            }
+
+            const rate = rates[rateKey];
+            const resultAmount = (amount * rate).toFixed(2);
+
+            document.getElementById('resultLabel').textContent =
+                `${amount.toLocaleString()} ${from} = `;
+            document.getElementById('resultValue').textContent =
+                `${parseFloat(resultAmount).toLocaleString()} ${to}`;
+
+            result.classList.add('show');
+        }
+
+        document.getElementById('ratesInput').addEventListener('change', updateSelects);
+        document.getElementById('ratesInput').addEventListener('blur', updateSelects);
+        document.getElementById('amount').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') convertCurrency();
+        });
+    </script>
+</body>
+</html>
